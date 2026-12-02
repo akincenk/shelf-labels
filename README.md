@@ -45,6 +45,7 @@ Options for `pdf` and `zpl`:
 | Option | Meaning |
 | --- | --- |
 | `--layout NAME` | label geometry, see `shelf-labels layouts` |
+| `--from-api URL` | read SKUs from Warehouse-inventory-api instead of a CSV (see below) |
 | `--column NAME` | CSV column with the code (default `sku`) |
 | `--text-column NAME` | optional column printed as a second line, cut with `...` if too long |
 | `--barcode code128\|qr` | symbology (default `code128`) |
@@ -60,6 +61,20 @@ wrote 50 labels on 2 page(s) to labels.pdf, 1 blank row(s) skipped, 1 duplicate 
 ```
 
 Send a ZPL file to a networked Zebra printer with, for example, `nc printer-host 9100 < labels.zpl`.
+
+### Labels from Warehouse-inventory-api
+
+Instead of a CSV, `--from-api` reads every SKU from a [Warehouse-inventory-api](https://github.com/akincenk/Warehouse-inventory-api) server (`GET /api/v1/skus`), so the labels match the database:
+
+```sh
+export INVENTORY_API_KEY=...   # the server's API_KEY; sent as X-API-Key
+shelf-labels pdf --from-api https://inventory.example.com -o labels.pdf --layout avery-5160 --text-column name
+```
+
+- The address can be the server (`http://localhost:8000`) or the full `.../api/v1/skus` URL. Only http and https are accepted.
+- The code is the SKU `code`; `--text-column` can be `name` or `category`. `--column` is for CSV only.
+- The key is read only from `INVENTORY_API_KEY`, never from the command line, and is never printed. It is not sent over plain http except to localhost, and redirects are not followed, so the key cannot be passed on to another host.
+- The API accepts SKU codes that cannot go on a label here (anything outside printable ASCII, such as `ÇİM-01`). Those are skipped with a warning that names the code; `--strict` stops instead.
 
 When printing a PDF on label sheets, print at 100% ("actual size"), not "fit to page".
 

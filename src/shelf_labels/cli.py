@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .api import KEY_ENV, fetch_labels
 from .barcodes import SYMBOLOGIES
 from .data import read_labels
 from .layouts import load_layouts
@@ -22,14 +23,23 @@ def _parser() -> argparse.ArgumentParser:
 
     for name, what in (("pdf", "print-ready PDF"), ("zpl", "ZPL for Zebra printers")):
         s = sub.add_parser(name, help=f"write labels as {what}")
-        s.add_argument("csv", type=Path, help="CSV file with a header row")
+        s.add_argument("csv", type=Path, nargs="?", help="CSV file with a header row")
+        s.add_argument(
+            "--from-api",
+            metavar="URL",
+            help=f"read SKUs from a Warehouse-inventory-api server instead of a CSV (key from {KEY_ENV})",
+        )
         s.add_argument("-o", "--output", type=Path, required=True, help="file to write")
         s.add_argument("--layout", required=True, help="layout name (see: shelf-labels layouts)")
         s.add_argument("--config", type=Path, help="TOML file with extra layouts")
-        s.add_argument("--column", default="sku", help="CSV column holding the code (default: sku)")
-        s.add_argument("--text-column", help="optional CSV column printed under the code, e.g. name")
+        s.add_argument("--column", help="CSV column holding the code (default: sku)")
+        s.add_argument("--text-column", help="optional column printed under the code, e.g. name")
         s.add_argument("--barcode", choices=SYMBOLOGIES, default="code128")
-        s.add_argument("--strict", action="store_true", help="treat warnings (duplicate codes, blank rows) as errors")
+        s.add_argument(
+            "--strict",
+            action="store_true",
+            help="treat warnings (duplicate codes, blank rows, skipped codes) as errors",
+        )
     return p
 
 
@@ -46,15 +56,29 @@ def run(argv: list[str] | None = None) -> str:
         raise ValueError(f"unknown layout {args.layout!r}; available: {', '.join(layouts)}")
     layout = layouts[args.layout]
     warnings: list[str] = []
-    labels = read_labels(args.csv, args.column, args.text_column, warnings)
+    if (args.csv is None) == (args.from_api is None):
+        raise ValueError("give either a CSV file or --from-api URL")
+    if args.from_api:
+        if args.column:
+            raise ValueError("--column is for CSV input; --from-api always uses the SKU code")
+        labels = fetch_labels(args.from_api, args.text_column, warnings)
+    else:
+        labels = read_labels(args.csv, args.column or "sku", args.text_column, warnings)
     for w in warnings:
         print(f"shelf-labels: {'error' if args.strict else 'warning'}: {w}", file=sys.stderr)
     if warnings and args.strict:
         raise ValueError(f"{len(warnings)} warning(s) and --strict given, nothing written")
     skipped = sum(w.endswith("blank row skipped") for w in warnings)
-    dupes = len(warnings) - skipped
+    unusable = sum(w.endswith("; skipped") for w in warnings)
+    dupes = len(warnings) - skipped - unusable
     note = "".join(
-        f", {n} {what}" for n, what in ((skipped, "blank row(s) skipped"), (dupes, "duplicate code(s)")) if n
+        f", {n} {what}"
+        for n, what in (
+            (skipped, "blank row(s) skipped"),
+            (unusable, "code(s) skipped"),
+            (dupes, "duplicate code(s)"),
+        )
+        if n
     )
     if args.command == "pdf":
         pages = render_pdf(labels, layout, args.output, args.barcode)

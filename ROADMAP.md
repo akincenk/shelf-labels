@@ -2,7 +2,7 @@
 
 Planned work after the first version, roughly in order. Estimates are for one person and include tests and docs. Total: about 33 hours.
 
-## 1. Labels straight from Warehouse-inventory-api (4 h)
+## 1. Labels straight from Warehouse-inventory-api (4 h, done in #1)
 
 `shelf-labels pdf --from-api URL` reads `GET /api/v1/skus` (code and name) with the key from the `INVENTORY_API_KEY` environment variable, so labels always match the database. Never print or log the key. Codes the API allows but labels cannot carry (non-ASCII) are listed and skipped with a clear message. Tests against a stub HTTP server.
 
