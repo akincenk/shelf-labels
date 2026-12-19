@@ -1,3 +1,5 @@
+import pytest
+
 from shelf_labels.cli import main
 
 
@@ -20,6 +22,50 @@ def test_errors_are_one_line_and_exit_1(tmp_path, capsys):
     assert "unknown layout 'nope'" in capsys.readouterr().err
     assert main(["pdf", str(tmp_path / "missing.csv"), "-o", "x.pdf", "--layout", "avery-5160"]) == 1
     assert "No such file" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["pdf", "zpl"])
+def test_all_oversized_codes_report_original_lines(command, tmp_path, capsys):
+    csv = tmp_path / "stock.csv"
+    code = "X" * 40
+    csv.write_text(f"sku,name\nA-01,Small\n{code},Large\n,\n{code},Another\n")
+    out = tmp_path / f"labels.{command}"
+    out.write_bytes(b"previous output")
+    assert main([command, str(csv), "-o", str(out), "--layout", "zebra-2x1", "--text-column", "name"]) == 1
+    cap = capsys.readouterr()
+    errors = [line for line in cap.err.splitlines() if "does not fit" in line]
+    assert len(errors) == 2
+    for line, error in zip((3, 5), errors):
+        assert f"{csv}, line {line}: {code!r} does not fit as code128" in error
+        assert "use --barcode qr" in error
+    assert cap.out == ""
+    assert out.read_bytes() == b"previous output"
+
+
+@pytest.mark.parametrize("command", ["pdf", "zpl"])
+def test_qr_fit_error_names_csv_line(command, tmp_path, capsys):
+    config = tmp_path / "tiny.toml"
+    config.write_text("[tiny]\nlabel_width = 10\nlabel_height = 10\n")
+    csv = tmp_path / "stock.csv"
+    csv.write_text("sku\nA-01\n")
+    out = tmp_path / f"labels.{command}"
+    args = [command, str(csv), "-o", str(out), "--config", str(config), "--layout", "tiny", "--barcode", "qr"]
+    assert main(args) == 1
+    assert f"{csv}, line 2: 'A-01' does not fit as qr" in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("command", ["pdf", "zpl"])
+def test_height_error_identifies_row_with_extra_text(command, tmp_path, capsys):
+    config = tmp_path / "short.toml"
+    config.write_text("[short]\nlabel_width = 50\nlabel_height = 14\n")
+    csv = tmp_path / "stock.csv"
+    csv.write_text("sku,name\nA-01,\nA-02,Shelf\n")
+    out = tmp_path / f"labels.{command}"
+    args = [command, str(csv), "-o", str(out), "--config", str(config), "--layout", "short", "--text-column", "name"]
+    assert main(args) == 1
+    assert f"{csv}, line 3: label is too short" in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_layouts_lists_builtins(capsys):

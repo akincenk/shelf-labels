@@ -1,7 +1,7 @@
 """Read label rows from CSV and validate the codes that go into barcodes."""
 
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 MAX_CODE = 64  # stock-count and Warehouse-inventory-api accept SKU codes of 1-64 characters
@@ -11,6 +11,7 @@ MAX_CODE = 64  # stock-count and Warehouse-inventory-api accept SKU codes of 1-6
 class Label:
     code: str
     text: str = ""
+    source: str = field(default="", compare=False, repr=False, kw_only=True)
 
 
 def check_code(code: str) -> str:
@@ -53,7 +54,7 @@ def read_labels(
                 warnings.append(f"{path}, line {reader.line_num}: code {code!r} already on line {first_line[code]}")
             first_line.setdefault(code, reader.line_num)
             text = (row[text_column] or "").strip() if text_column else ""
-            labels.append(Label(code, text))
+            labels.append(Label(code, text, source=f"{path}, line {reader.line_num}"))
     if not labels:
         raise ValueError(f"{path}: no rows")
     return labels
