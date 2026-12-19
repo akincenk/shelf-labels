@@ -60,6 +60,12 @@ shelf-labels: warning: stock.csv, line 52: blank row skipped
 wrote 50 labels on 2 page(s) to labels.pdf, 1 blank row(s) skipped, 1 duplicate code(s)
 ```
 
+Use `-` as the CSV input for either format to read UTF-8 from stdin. With `zpl -o -`, stdout carries only UTF-8 printer commands. Warnings and errors go to stderr. Validation finishes before any labels are sent. PDF output needs a file path.
+
+```sh
+shelf-labels zpl - --layout zebra-2x1 -o - < examples/locations.csv > labels.zpl
+```
+
 Send a ZPL file to a networked Zebra printer with, for example, `nc printer-host 9100 < labels.zpl`.
 
 ### Labels from Warehouse-inventory-api

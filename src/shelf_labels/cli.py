@@ -10,6 +10,7 @@ from .barcodes import SYMBOLOGIES
 from .data import read_labels
 from .layouts import load_layouts
 from .pdf import render_pdf
+from .streams import write_zpl
 from .zpl import render_zpl
 
 
@@ -23,13 +24,14 @@ def _parser() -> argparse.ArgumentParser:
 
     for name, what in (("pdf", "print-ready PDF"), ("zpl", "ZPL for Zebra printers")):
         s = sub.add_parser(name, help=f"write labels as {what}")
-        s.add_argument("csv", type=Path, nargs="?", help="CSV file with a header row")
+        s.add_argument("csv", type=Path, nargs="?", help="CSV file with a header row, or - for stdin")
         s.add_argument(
             "--from-api",
             metavar="URL",
             help=f"read SKUs from a Warehouse-inventory-api server instead of a CSV (key from {KEY_ENV})",
         )
-        s.add_argument("-o", "--output", type=Path, required=True, help="file to write")
+        output_help = "file to write, or - for stdout" if name == "zpl" else "PDF file to write"
+        s.add_argument("-o", "--output", type=Path, required=True, help=output_help)
         s.add_argument("--layout", required=True, help="layout name (see: shelf-labels layouts)")
         s.add_argument("--config", type=Path, help="TOML file with extra layouts")
         s.add_argument("--column", help="CSV column holding the code (default: sku)")
@@ -43,7 +45,7 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
-def run(argv: list[str] | None = None) -> str:
+def run(argv: list[str] | None = None) -> str | None:
     args = _parser().parse_args(argv)
     layouts = load_layouts(args.config)
     if args.command == "layouts":
@@ -58,6 +60,8 @@ def run(argv: list[str] | None = None) -> str:
     warnings: list[str] = []
     if (args.csv is None) == (args.from_api is None):
         raise ValueError("give either a CSV file or --from-api URL")
+    if args.command == "pdf" and args.output == Path("-"):
+        raise ValueError("PDF output needs a file path; only ZPL supports stdout")
     if args.from_api:
         if args.column:
             raise ValueError("--column is for CSV input; --from-api always uses the SKU code")
@@ -83,13 +87,17 @@ def run(argv: list[str] | None = None) -> str:
     if args.command == "pdf":
         pages = render_pdf(labels, layout, args.output, args.barcode)
         return f"wrote {len(labels)} labels on {pages} page(s) to {args.output}{note}"
-    args.output.write_text(render_zpl(labels, layout, args.barcode), encoding="utf-8")
+    write_zpl(args.output, render_zpl(labels, layout, args.barcode))
+    if args.output == Path("-"):
+        return None
     return f"wrote {len(labels)} labels to {args.output}{note}"
 
 
 def main(argv: list[str] | None = None) -> int:
     try:
-        print(run(argv))
+        summary = run(argv)
+        if summary is not None:
+            print(summary)
     except (ValueError, OSError) as e:
         print(f"shelf-labels: error: {e}", file=sys.stderr)
         return 1
