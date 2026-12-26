@@ -4,6 +4,8 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
+from .streams import csv_input
+
 MAX_CODE = 64  # stock-count and Warehouse-inventory-api accept SKU codes of 1-64 characters
 
 
@@ -31,7 +33,7 @@ def read_labels(
     """Blank rows are skipped and repeated codes kept; both are reported in `warnings` if a list is given."""
     warnings = [] if warnings is None else warnings
     first_line: dict[str, int] = {}
-    with open(path, newline="", encoding="utf-8-sig") as f:
+    with csv_input(path) as f:
         reader = csv.DictReader(f)
         headers = reader.fieldnames or []
         for col in filter(None, (code_column, text_column)):
