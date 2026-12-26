@@ -3,6 +3,8 @@
 from reportlab.graphics.barcode import qrencoder
 from reportlab.graphics.barcode.code128 import Code128
 
+from .data import Label
+
 SYMBOLOGIES = ("code128", "qr")
 MIN_MODULE_MM = 0.25  # thinner bars are hard to read for phone cameras and cheap scanners
 CODE128_QUIET = 10  # modules of white space each side of a Code 128 symbol
@@ -26,9 +28,16 @@ def qr_modules(code: str) -> int:
     return qr.getModuleCount()
 
 
-def too_small(code: str, symbology: str, module_mm: float, space_mm: float) -> ValueError:
+class FitError(ValueError):
+    """A label that cannot fit can be reported alongside other rows."""
+
+    def at(self, label: Label) -> str:
+        return f"{label.source}: {self}" if label.source else str(self)
+
+
+def too_small(code: str, symbology: str, module_mm: float, space_mm: float) -> FitError:
     hint = "use --barcode qr or a larger layout" if symbology == "code128" else "use a larger layout"
-    return ValueError(
+    return FitError(
         f"{code!r} does not fit as {symbology}: modules would be {module_mm:.3f} mm "
         f"(minimum {MIN_MODULE_MM}) in {space_mm:.1f} mm; {hint}"
     )

@@ -130,6 +130,15 @@ def test_cli_pdf_and_zpl_from_api(server, tmp_path, capsys):
     assert "1 warning(s) and --strict given" in capsys.readouterr().err
 
 
+def test_fit_error_keeps_api_item_number_after_skipped_code(server, tmp_path, capsys):
+    code = "00012345678905123456"
+    Stub.skus.extend([{"code": ""}, {"code": code}])
+    out = tmp_path / "labels.zpl"
+    assert main(["zpl", "--from-api", server, "-o", str(out), "--layout", "zebra-2x1"]) == 1
+    assert f"item 4: {code!r} does not fit as code128" in capsys.readouterr().err
+    assert not out.exists()
+
+
 def test_cli_needs_exactly_one_source(server, tmp_path, capsys):
     csv = tmp_path / "in.csv"
     csv.write_text("sku\nA\n")

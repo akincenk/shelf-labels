@@ -9,7 +9,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
-from .barcodes import CODE128_QUIET, MIN_MODULE_MM, QR_QUIET, code128_modules, qr_modules, too_small
+from .barcodes import CODE128_QUIET, MIN_MODULE_MM, QR_QUIET, FitError, code128_modules, qr_modules, too_small
 from .data import Label
 from .layouts import PAGES, Layout
 
@@ -37,7 +37,7 @@ def _draw_code128(c: Canvas, label: Label, x: float, y: float, w: float, h: floa
     if module < MIN_MODULE_MM:
         raise too_small(label.code, "code128", module, space)
     if bar_h < 5:
-        raise ValueError(f"label is too short for a Code 128 barcode ({bar_h:.1f} mm of bar height)")
+        raise FitError(f"label is too short for a Code 128 barcode ({bar_h:.1f} mm of bar height)")
     bc = Code128(label.code, barWidth=module * mm, barHeight=bar_h * mm, quiet=False)
     bc.drawOn(c, (x + (w - bc.width / mm) / 2) * mm, (y + PAD + lines * LINE) * mm)
     c.setFont(FONT, CODE_PT)
@@ -93,10 +93,16 @@ def render_pdf(labels: list[Label], layout: Layout, out: Path, symbology: str = 
     c = Canvas(str(out), pagesize=size, pageCompression=1)
     c.setTitle("shelf-labels")
     pages = 0
+    errors = []
     for start in range(0, len(labels), len(slots)):
         for label, (x, y) in zip(labels[start : start + len(slots)], slots):
-            draw(c, label, x, y, layout.label_width, layout.label_height)
+            try:
+                draw(c, label, x, y, layout.label_width, layout.label_height)
+            except FitError as e:
+                errors.append(e.at(label))
         c.showPage()
         pages += 1
+    if errors:
+        raise ValueError("\n".join(errors))
     c.save()
     return pages
