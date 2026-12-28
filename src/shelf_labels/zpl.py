@@ -65,5 +65,5 @@ def render_zpl(labels: list[Label], layout: Layout, symbology: str = "code128") 
         except FitError as e:
             errors.append(e.at(label))
     if errors:
-        raise ValueError("\n".join(errors))
+        raise ValueError("\n".join(dict.fromkeys(errors)))  # copies of a row fail alike
     return "\n".join(blocks) + "\n"

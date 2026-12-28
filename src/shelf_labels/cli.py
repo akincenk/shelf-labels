@@ -36,6 +36,9 @@ def _parser() -> argparse.ArgumentParser:
         s.add_argument("--config", type=Path, help="TOML file with extra layouts")
         s.add_argument("--column", help="CSV column holding the code (default: sku)")
         s.add_argument("--text-column", help="optional column printed under the code, e.g. name")
+        s.add_argument(
+            "--copies-column", metavar="COLUMN", help="CSV column with the number of labels to print per row"
+        )
         s.add_argument("--barcode", choices=SYMBOLOGIES, default="code128")
         s.add_argument(
             "--strict",
@@ -65,9 +68,11 @@ def run(argv: list[str] | None = None) -> str | None:
     if args.from_api:
         if args.column:
             raise ValueError("--column is for CSV input; --from-api always uses the SKU code")
+        if args.copies_column:
+            raise ValueError("--copies-column is for CSV input; the API has no quantity per SKU")
         labels = fetch_labels(args.from_api, args.text_column, warnings)
     else:
-        labels = read_labels(args.csv, args.column or "sku", args.text_column, warnings)
+        labels = read_labels(args.csv, args.column or "sku", args.text_column, warnings, args.copies_column)
     for w in warnings:
         print(f"shelf-labels: {'error' if args.strict else 'warning'}: {w}", file=sys.stderr)
     if warnings and args.strict:
