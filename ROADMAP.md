@@ -10,7 +10,7 @@ Planned work after the first version, roughly in order. Estimates are for one pe
 
 `--copies-column qty` prints each row that many times, for labelling every unit of a product. Reject negative or non-integer values with the CSV line number; cap at a sane maximum per run.
 
-## 3. Start on a partly used sheet (1.5 h)
+## 3. Start on a partly used sheet (1.5 h, done in #3)
 
 `--skip N` leaves the first N slots empty so a half-used sheet of labels can go back into the printer. Error if N is not smaller than the slots on a page.
 

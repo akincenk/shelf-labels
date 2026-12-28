@@ -49,6 +49,7 @@ Options for `pdf` and `zpl`:
 | `--column NAME` | CSV column with the code (default `sku`) |
 | `--text-column NAME` | optional column printed as a second line, cut with `...` if too long |
 | `--copies-column NAME` | CSV column with the number of labels to print for each row (see below) |
+| `--skip N` | `pdf` on sheet layouts: leave the first N labels empty, to use up a partly used sheet |
 | `--barcode code128\|qr` | symbology (default `code128`) |
 | `--config FILE` | TOML file with your own layouts |
 | `--strict` | stop with exit 1 and write nothing if there are warnings |
@@ -68,6 +69,14 @@ shelf-labels pdf examples/delivery.csv -o labels.pdf --layout avery-5160 --text-
 ```
 
 A row with `0` prints nothing. An empty cell, a negative number or anything that is not a whole number (`1.5`, `1,000`) stops the run with the line number, and so does a total of more than 10,000 labels. The option is for CSV input only.
+
+To finish a sheet that already has labels missing, count the used ones from the top left, row by row, and pass that number:
+
+```sh
+shelf-labels pdf examples/delivery.csv -o labels.pdf --layout avery-5160 --copies-column qty --skip 7
+```
+
+Only the first page is affected. N must be smaller than the number of labels on a sheet.
 
 Use `-` as the CSV input for either format to read UTF-8 from stdin. With `zpl -o -`, stdout carries only UTF-8 printer commands. Warnings and errors go to stderr. Validation finishes before any labels are sent. PDF output needs a file path.
 

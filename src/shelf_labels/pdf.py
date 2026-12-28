@@ -81,8 +81,12 @@ def _positions(layout: Layout):
     ]
 
 
-def render_pdf(labels: list[Label], layout: Layout, out: Path, symbology: str = "code128") -> int:
-    """Write the PDF and return the number of pages."""
+def render_pdf(labels: list[Label], layout: Layout, out: Path, symbology: str = "code128", skip: int = 0) -> int:
+    """Write the PDF and return the number of pages. The first `skip` slots of the first page stay empty."""
+    if skip and not layout.page:
+        raise ValueError(f"layout {layout.name} is a roll layout; only sheets can have used labels to skip")
+    if not 0 <= skip < layout.per_page:
+        raise ValueError(f"labels to skip must be 0 to {layout.per_page - 1} on layout {layout.name}, got {skip}")
     draw = {"code128": _draw_code128, "qr": _draw_qr}[symbology]
     if layout.page:
         size = tuple(v * mm for v in PAGES[layout.page])
@@ -94,8 +98,11 @@ def render_pdf(labels: list[Label], layout: Layout, out: Path, symbology: str = 
     c.setTitle("shelf-labels")
     pages = 0
     errors = []
-    for start in range(0, len(labels), len(slots)):
-        for label, (x, y) in zip(labels[start : start + len(slots)], slots):
+    cells = [None] * skip + labels
+    for start in range(0, len(cells), len(slots)):
+        for label, (x, y) in zip(cells[start : start + len(slots)], slots):
+            if label is None:
+                continue
             try:
                 draw(c, label, x, y, layout.label_width, layout.label_height)
             except FitError as e:
