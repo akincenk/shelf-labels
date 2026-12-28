@@ -89,3 +89,25 @@ def test_warnings_summary_and_strict(tmp_path, capsys):
     csv.write_text("sku\nA-01\n")
     assert main(["zpl", str(csv), "-o", str(out), "--layout", "zebra-2x1", "--strict"]) == 0
     assert capsys.readouterr().out.strip() == f"wrote 1 labels to {out}"
+
+
+@pytest.mark.parametrize("command", ["pdf", "zpl"])
+def test_copies_column(command, tmp_path, capsys):
+    csv = tmp_path / "in.csv"
+    csv.write_text("sku,qty\nA-01,3\nB-02,1\n")
+    out = tmp_path / "labels"
+    args = [command, str(csv), "-o", str(out), "--layout", "zebra-2x1", "--copies-column", "qty"]
+    assert main(args) == 0
+    assert "wrote 4 labels" in capsys.readouterr().out
+    if command == "zpl":
+        assert out.read_text().count("^FDA-01^FS") == 6  # barcode and text line on each of 3 labels
+    csv.write_text(f"sku,qty\n{'X' * 40},3\n")
+    assert main(args) == 1
+    assert capsys.readouterr().err.count("does not fit") == 1  # one message per row, not per copy
+
+
+def test_copies_column_is_refused_with_from_api(tmp_path, capsys):
+    out = tmp_path / "l.pdf"
+    args = ["pdf", "--from-api", "http://localhost:1", "-o", str(out), "--layout", "avery-5160"]
+    assert main([*args, "--copies-column", "qty"]) == 1
+    assert "--copies-column is for CSV input" in capsys.readouterr().err

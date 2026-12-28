@@ -103,6 +103,6 @@ def render_pdf(labels: list[Label], layout: Layout, out: Path, symbology: str = 
         c.showPage()
         pages += 1
     if errors:
-        raise ValueError("\n".join(errors))
+        raise ValueError("\n".join(dict.fromkeys(errors)))  # copies of a row fail alike
     c.save()
     return pages

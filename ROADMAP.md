@@ -6,7 +6,7 @@ Planned work after the first version, roughly in order. Estimates are for one pe
 
 `shelf-labels pdf --from-api URL` reads `GET /api/v1/skus` (code and name) with the key from the `INVENTORY_API_KEY` environment variable, so labels always match the database. Never print or log the key. Codes the API allows but labels cannot carry (non-ASCII) are listed and skipped with a clear message. Tests against a stub HTTP server.
 
-## 2. Copies per row (1.5 h)
+## 2. Copies per row (1.5 h, done in #2)
 
 `--copies-column qty` prints each row that many times, for labelling every unit of a product. Reject negative or non-integer values with the CSV line number; cap at a sane maximum per run.
 
