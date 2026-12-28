@@ -1,6 +1,6 @@
 """ZPL II for Zebra thermal printers: one ^XA...^XZ block per label."""
 
-from .barcodes import CODE128_QUIET, MIN_MODULE_MM, QR_QUIET, code128_modules_max, qr_modules, too_small
+from .barcodes import CODE128_QUIET, MIN_MODULE_MM, QR_QUIET, FitError, code128_modules_max, qr_modules, too_small
 from .data import Label
 from .layouts import Layout
 
@@ -30,7 +30,7 @@ def _label(label: Label, layout: Layout, symbology: str) -> str:
             raise too_small(label.code, "code128", module / dots, space / dots)
         bar_h = h - 2 * pad - lines * (font + 4)
         if bar_h < 5 * dots:
-            raise ValueError(f"label is too short for a Code 128 barcode ({bar_h / dots:.1f} mm of bar height)")
+            raise FitError(f"label is too short for a Code 128 barcode ({bar_h / dots:.1f} mm of bar height)")
         # ^BC mode A lets the printer pick code sets; the symbol is never wider than the bound above.
         out.append(f"^BY{module},3,{bar_h}")
         out.append(_field(pad + CODE128_QUIET * module, pad, f"^BCN,{bar_h},N,N,N,A", escape(label.code)))
@@ -58,4 +58,12 @@ def _label(label: Label, layout: Layout, symbology: str) -> str:
 def render_zpl(labels: list[Label], layout: Layout, symbology: str = "code128") -> str:
     if layout.page:
         raise ValueError(f"layout {layout.name} is a sheet layout; ZPL needs a roll layout such as zebra-2x1")
-    return "\n".join(_label(label, layout, symbology) for label in labels) + "\n"
+    blocks, errors = [], []
+    for label in labels:
+        try:
+            blocks.append(_label(label, layout, symbology))
+        except FitError as e:
+            errors.append(e.at(label))
+    if errors:
+        raise ValueError("\n".join(errors))
+    return "\n".join(blocks) + "\n"

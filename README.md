@@ -113,7 +113,7 @@ gap_y = 0
 ## Rules the codes follow
 
 - 1 to 64 characters, printable ASCII, no leading or trailing spaces. This matches what stock-count and Warehouse-inventory-api accept, and avoids characters that scan differently on different devices.
-- A Code 128 bar is never thinner than 0.25 mm. If a code is too long for the label, the tool stops with an error that names the code instead of printing a label that will not scan. QR fits much longer codes on the same label.
+- A Code 128 bar is never thinner than 0.25 mm. If codes do not fit, the tool reports every affected CSV line or API item and leaves the output file untouched. QR fits much longer codes on the same label.
 - In ZPL, every field goes through `^FH`, so `^`, `~` and `_` in a code or description are printed as text and cannot act as printer commands.
 
 ## What has been checked

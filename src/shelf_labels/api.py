@@ -86,7 +86,7 @@ def fetch_labels(
             warnings.append(f"{url}, item {n}: {e}; skipped")
             continue
         text = item.get(text_field) if text_field else ""
-        labels.append(Label(code, text.strip() if isinstance(text, str) else ""))
+        labels.append(Label(code, text.strip() if isinstance(text, str) else "", source=f"item {n}"))
     if not labels:
         raise ValueError(f"{url}: no SKUs to label")
     return labels
