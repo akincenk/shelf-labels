@@ -32,6 +32,10 @@ def _parser() -> argparse.ArgumentParser:
         )
         output_help = "file to write, or - for stdout" if name == "zpl" else "PDF file to write"
         s.add_argument("-o", "--output", type=Path, required=True, help=output_help)
+        if name == "pdf":
+            s.add_argument(
+                "--skip", type=int, default=0, metavar="N", help="leave the first N labels of the first sheet empty"
+            )
         s.add_argument("--layout", required=True, help="layout name (see: shelf-labels layouts)")
         s.add_argument("--config", type=Path, help="TOML file with extra layouts")
         s.add_argument("--column", help="CSV column holding the code (default: sku)")
@@ -90,7 +94,7 @@ def run(argv: list[str] | None = None) -> str | None:
         if n
     )
     if args.command == "pdf":
-        pages = render_pdf(labels, layout, args.output, args.barcode)
+        pages = render_pdf(labels, layout, args.output, args.barcode, args.skip)
         return f"wrote {len(labels)} labels on {pages} page(s) to {args.output}{note}"
     write_zpl(args.output, render_zpl(labels, layout, args.barcode))
     if args.output == Path("-"):

@@ -111,3 +111,13 @@ def test_copies_column_is_refused_with_from_api(tmp_path, capsys):
     args = ["pdf", "--from-api", "http://localhost:1", "-o", str(out), "--layout", "avery-5160"]
     assert main([*args, "--copies-column", "qty"]) == 1
     assert "--copies-column is for CSV input" in capsys.readouterr().err
+
+
+def test_skip_moves_labels_onto_a_second_page(tmp_path, capsys):
+    csv = tmp_path / "in.csv"
+    csv.write_text("sku\nA-01\nB-02\n")
+    args = ["pdf", str(csv), "-o", str(tmp_path / "l.pdf"), "--layout", "avery-5160", "--skip"]
+    assert main([*args, "29"]) == 0
+    assert "wrote 2 labels on 2 page(s)" in capsys.readouterr().out
+    assert main([*args, "30"]) == 1
+    assert "must be 0 to 29" in capsys.readouterr().err
