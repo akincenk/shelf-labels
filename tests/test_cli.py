@@ -121,3 +121,34 @@ def test_skip_moves_labels_onto_a_second_page(tmp_path, capsys):
     assert "wrote 2 labels on 2 page(s)" in capsys.readouterr().out
     assert main([*args, "30"]) == 1
     assert "must be 0 to 29" in capsys.readouterr().err
+
+
+def test_description_the_font_cannot_print_is_a_warning(tmp_path, capsys):
+    csv, out = tmp_path / "in.csv", tmp_path / "out.pdf"
+    csv.write_text("sku,name,qty\nA-1,Şeker,2\nA-2,Чай,1\nA-3,Salt,1\n", encoding="utf-8")
+    base = [
+        "pdf",
+        str(csv),
+        "-o",
+        str(out),
+        "--layout",
+        "avery-5160",
+        "--text-column",
+        "name",
+        "--copies-column",
+        "qty",
+    ]
+    assert main(base) == 0
+    cap = capsys.readouterr()
+    assert cap.err.count("warning: ") == 2  # once per row, not per copy
+    assert "line 2: no way to print Ş in 'Şeker'; choose a font that has them with --font" in cap.err
+    assert cap.out.endswith(", 2 description(s) with missing characters\n")
+
+    out.unlink()
+    assert main([*base, "--font", "Vera.ttf", "--strict"]) == 1
+    assert "line 3: no way to print Ч а й in 'Чай'; Vera.ttf does not have them" in capsys.readouterr().err
+    assert not out.exists()
+
+    csv.write_text("sku,name,qty\nA-1,Şeker,2\n", encoding="utf-8")
+    assert main([*base, "--font", "Vera.ttf", "--strict"]) == 0
+    assert "warning" not in capsys.readouterr().err

@@ -6,7 +6,7 @@ import zxingcpp
 
 from shelf_labels.data import Label
 from shelf_labels.layouts import PAGES, load_layouts
-from shelf_labels.pdf import _positions, render_pdf
+from shelf_labels.pdf import _positions, load_font, missing_characters, render_pdf
 
 LAYOUTS = load_layouts()
 CODES = ["A-01-01", "WIDGET-0042", "12345678", "loc/R2 S3", "x", "Q^Z~_9", "AB-1234-XY07"]
@@ -30,6 +30,29 @@ def test_every_label_scans_back_to_its_code(tmp_path, layout, symbology):
     decoded = decode(out)
     assert len(decoded) == pages
     assert sorted(item for page in decoded for item in page) == sorted((c, FORMAT[symbology]) for c in CODES)
+
+
+@pytest.mark.parametrize("symbology", ["code128", "qr"])
+def test_font_prints_a_turkish_description(tmp_path, symbology):
+    out = tmp_path / "labels.pdf"
+    font = load_font("Vera.ttf")  # comes with reportlab; has Turkish letters, no Cyrillic
+    render_pdf([Label("A-1", "Şeker ığüşöç Łat")], LAYOUTS["zebra-4x2"], out, symbology, font=font)
+    text = pdfium.PdfDocument(out)[0].get_textpage().get_text_bounded()
+    assert "Şeker ığüşöç Łat" in text
+    assert decode(out) == [[("A-1", FORMAT[symbology])]]
+
+
+def test_missing_characters():
+    assert missing_characters("Şeker ığü şeker café “€5” ½ αβ ■") == "Şığş"
+    font = load_font("Vera.ttf")
+    assert missing_characters("Şeker ığü Чай", font) == "Чай"
+
+
+def test_bad_font(tmp_path):
+    (tmp_path / "x.ttf").write_text("not a font")
+    for name in ("x.ttf", "missing.ttf"):
+        with pytest.raises(ValueError, match=f"font .*{name}: "):
+            load_font(tmp_path / name)
 
 
 def test_sheet_spills_onto_a_second_page(tmp_path):

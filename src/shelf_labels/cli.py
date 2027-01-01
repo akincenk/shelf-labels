@@ -9,7 +9,7 @@ from .api import KEY_ENV, fetch_labels
 from .barcodes import SYMBOLOGIES
 from .data import read_labels
 from .layouts import load_layouts
-from .pdf import render_pdf
+from .pdf import FONT, load_font, missing_characters, render_pdf
 from .streams import write_zpl
 from .zpl import render_zpl
 
@@ -35,6 +35,12 @@ def _parser() -> argparse.ArgumentParser:
         if name == "pdf":
             s.add_argument(
                 "--skip", type=int, default=0, metavar="N", help="leave the first N labels of the first sheet empty"
+            )
+            s.add_argument(
+                "--font",
+                type=Path,
+                metavar="FILE",
+                help="TrueType font (.ttf) for the --text-column line, e.g. for ş or 茶",
             )
         s.add_argument("--layout", required=True, help="layout name (see: shelf-labels layouts)")
         s.add_argument("--config", type=Path, help="TOML file with extra layouts")
@@ -77,24 +83,35 @@ def run(argv: list[str] | None = None) -> str | None:
         labels = fetch_labels(args.from_api, args.text_column, warnings)
     else:
         labels = read_labels(args.csv, args.column or "sku", args.text_column, warnings, args.copies_column)
+    font, unprintable = FONT, 0
+    if args.command == "pdf":
+        if args.font:
+            font = load_font(args.font)
+        for label in dict.fromkeys(labels):
+            if missing := missing_characters(label.text, font):
+                where = f"{label.source}: " if label.source else ""
+                hint = f"{args.font} does not have them" if args.font else "choose a font that has them with --font"
+                warnings.append(f"{where}no way to print {' '.join(missing)} in {label.text!r}; {hint}")
+                unprintable += 1
     for w in warnings:
         print(f"shelf-labels: {'error' if args.strict else 'warning'}: {w}", file=sys.stderr)
     if warnings and args.strict:
         raise ValueError(f"{len(warnings)} warning(s) and --strict given, nothing written")
     skipped = sum(w.endswith("blank row skipped") for w in warnings)
     unusable = sum(w.endswith("; skipped") for w in warnings)
-    dupes = len(warnings) - skipped - unusable
+    dupes = len(warnings) - skipped - unusable - unprintable
     note = "".join(
         f", {n} {what}"
         for n, what in (
             (skipped, "blank row(s) skipped"),
             (unusable, "code(s) skipped"),
             (dupes, "duplicate code(s)"),
+            (unprintable, "description(s) with missing characters"),
         )
         if n
     )
     if args.command == "pdf":
-        pages = render_pdf(labels, layout, args.output, args.barcode, args.skip)
+        pages = render_pdf(labels, layout, args.output, args.barcode, args.skip, font)
         return f"wrote {len(labels)} labels on {pages} page(s) to {args.output}{note}"
     write_zpl(args.output, render_zpl(labels, layout, args.barcode))
     if args.output == Path("-"):

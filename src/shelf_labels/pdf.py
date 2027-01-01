@@ -6,7 +6,8 @@ from reportlab.graphics.barcode.code128 import Code128
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
 from reportlab.lib.units import mm
-from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfbase.pdfmetrics import getFont, registerFont, stringWidth, unicode2T1
+from reportlab.pdfbase.ttfonts import TTFError, TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from .barcodes import CODE128_QUIET, MIN_MODULE_MM, QR_QUIET, FitError, code128_modules, qr_modules, too_small
@@ -18,18 +19,41 @@ FONT = "Helvetica"
 CODE_PT = 8
 TEXT_PT = 7
 LINE = 3.2  # mm per text line
+BOX = ("ZapfDingbats", b"n")
 
 
-def _fit(text: str, size: float, width_mm: float) -> str:
+def load_font(path: Path) -> str:
+    """Register a TrueType font for the description line and return its name."""
+    try:
+        font = TTFont(f"shelf-labels:{path}", str(path))
+    except TTFError as e:
+        raise ValueError(f"font {path}: {e}") from None
+    registerFont(font)
+    return font.fontName
+
+
+def missing_characters(text: str, font: str = FONT) -> str:
+    """The characters of text that this font would print as a box or not at all."""
+    f = getFont(font)
+    if isinstance(f, TTFont):
+        return "".join(c for c in dict.fromkeys(text) if ord(c) not in f.face.charToGlyph)
+    # reportlab stands in a ZapfDingbats box for what neither Helvetica nor Symbol has.
+    boxes = (c for c in dict.fromkeys(text) if c != "\u25a0")
+    return "".join(
+        c for c in boxes if [(t.fontName, raw) for t, raw in unicode2T1(c, [f, *f.substitutionFonts])] == [BOX]
+    )
+
+
+def _fit(text: str, size: float, width_mm: float, font: str = FONT) -> str:
     """Cut text to fit width_mm, marking the cut with '...'."""
-    if stringWidth(text, FONT, size) <= width_mm * mm:
+    if stringWidth(text, font, size) <= width_mm * mm:
         return text
-    while text and stringWidth(text + "...", FONT, size) > width_mm * mm:
+    while text and stringWidth(text + "...", font, size) > width_mm * mm:
         text = text[:-1]
     return text + "..."
 
 
-def _draw_code128(c: Canvas, label: Label, x: float, y: float, w: float, h: float) -> None:
+def _draw_code128(c: Canvas, label: Label, x: float, y: float, w: float, h: float, font: str) -> None:
     lines = 2 if label.text else 1
     bar_h = h - 2 * PAD - lines * LINE
     space = w - 2 * PAD
@@ -43,11 +67,11 @@ def _draw_code128(c: Canvas, label: Label, x: float, y: float, w: float, h: floa
     c.setFont(FONT, CODE_PT)
     c.drawCentredString((x + w / 2) * mm, (y + PAD + (lines - 1) * LINE + 0.6) * mm, label.code)
     if label.text:
-        c.setFont(FONT, TEXT_PT)
-        c.drawCentredString((x + w / 2) * mm, (y + PAD + 0.6) * mm, _fit(label.text, TEXT_PT, space))
+        c.setFont(font, TEXT_PT)
+        c.drawCentredString((x + w / 2) * mm, (y + PAD + 0.6) * mm, _fit(label.text, TEXT_PT, space, font))
 
 
-def _draw_qr(c: Canvas, label: Label, x: float, y: float, w: float, h: float) -> None:
+def _draw_qr(c: Canvas, label: Label, x: float, y: float, w: float, h: float, font: str) -> None:
     side = min(h - 2 * PAD, (w - 2 * PAD) / 2)
     modules = qr_modules(label.code) + 2 * QR_QUIET
     if side / modules < MIN_MODULE_MM:
@@ -62,8 +86,8 @@ def _draw_qr(c: Canvas, label: Label, x: float, y: float, w: float, h: float) ->
     c.setFont(FONT, CODE_PT)
     c.drawString(text_x * mm, (mid + (0.3 if label.text else -1)) * mm, _fit(label.code, CODE_PT, text_w))
     if label.text:
-        c.setFont(FONT, TEXT_PT)
-        c.drawString(text_x * mm, (mid - LINE) * mm, _fit(label.text, TEXT_PT, text_w))
+        c.setFont(font, TEXT_PT)
+        c.drawString(text_x * mm, (mid - LINE) * mm, _fit(label.text, TEXT_PT, text_w, font))
 
 
 def _positions(layout: Layout):
@@ -81,8 +105,18 @@ def _positions(layout: Layout):
     ]
 
 
-def render_pdf(labels: list[Label], layout: Layout, out: Path, symbology: str = "code128", skip: int = 0) -> int:
-    """Write the PDF and return the number of pages. The first `skip` slots of the first page stay empty."""
+def render_pdf(
+    labels: list[Label],
+    layout: Layout,
+    out: Path,
+    symbology: str = "code128",
+    skip: int = 0,
+    font: str = FONT,
+) -> int:
+    """Write the PDF and return the number of pages. The first `skip` slots of the first page stay empty.
+
+    `font` is for the description line only, see load_font().
+    """
     if skip and not layout.page:
         raise ValueError(f"layout {layout.name} is a roll layout; only sheets can have used labels to skip")
     if not 0 <= skip < layout.per_page:
@@ -104,7 +138,7 @@ def render_pdf(labels: list[Label], layout: Layout, out: Path, symbology: str = 
             if label is None:
                 continue
             try:
-                draw(c, label, x, y, layout.label_width, layout.label_height)
+                draw(c, label, x, y, layout.label_width, layout.label_height, font)
             except FitError as e:
                 errors.append(e.at(label))
         c.showPage()

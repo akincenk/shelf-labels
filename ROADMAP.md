@@ -14,7 +14,7 @@ Planned work after the first version, roughly in order. Estimates are for one pe
 
 `--skip N` leaves the first N slots empty so a half-used sheet of labels can go back into the printer. Error if N is not smaller than the slots on a page.
 
-## 4. Unicode descriptions in the PDF (3 h)
+## 4. Unicode descriptions in the PDF (3 h, done in #4)
 
 The built-in Helvetica font only covers Latin-1, so names in Turkish, Polish or Chinese print as boxes. Add `--font path.ttf` to register a TrueType font for the description line, and check ZPL with `^CI28` and a downloaded font. Codes stay ASCII.
 

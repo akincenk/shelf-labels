@@ -50,6 +50,7 @@ Options for `pdf` and `zpl`:
 | `--text-column NAME` | optional column printed as a second line, cut with `...` if too long |
 | `--copies-column NAME` | CSV column with the number of labels to print for each row (see below) |
 | `--skip N` | `pdf` on sheet layouts: leave the first N labels empty, to use up a partly used sheet |
+| `--font FILE` | `pdf`: TrueType font for the description line (see below) |
 | `--barcode code128\|qr` | symbology (default `code128`) |
 | `--config FILE` | TOML file with your own layouts |
 | `--strict` | stop with exit 1 and write nothing if there are warnings |
@@ -133,6 +134,18 @@ margin_top = 12.9
 gap_x = 2.5
 gap_y = 0
 ```
+
+## Descriptions in other alphabets
+
+The PDF uses Helvetica, which covers Western European letters. Turkish, Polish, Cyrillic or Chinese names need a font that has those letters:
+
+```sh
+shelf-labels pdf stock.csv -o labels.pdf --layout avery-5160 --text-column name --font "/System/Library/Fonts/Supplemental/Arial Unicode.ttf"
+```
+
+Letters that the font does not have print as a box. Each such row is a warning, so `--strict` stops before a sheet is wasted. Only the description uses this font; codes stay plain ASCII. Fonts must be TrueType (`.ttf`), and scripts that join or reorder letters, such as Arabic or Hindi, are not supported.
+
+ZPL sends the text as UTF-8 and the printer's own font draws it. In the Labelary viewer that font has Turkish, Polish, Greek and Cyrillic letters, but leaves Chinese out. A real printer depends on the fonts installed on it, and the tool cannot check that.
 
 ## Rules the codes follow
 
